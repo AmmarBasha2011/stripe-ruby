@@ -5,6 +5,26 @@ module Stripe
   # For internal use only. Does not provide a stable API and may be broken
   # with future non-major changes.
   class RequestParams
+    # One setter per attribute name, shared by every params class that declares
+    # it. The setter marks the key as explicitly set and writes the ivar, which
+    # is what the per-class setters did.
+    module ExplicitSetSetters
+      @setters = {}
+
+      class << self
+        def for(name)
+          @setters[name] ||= begin
+            ivar = :"@#{name}"
+            define_method(:"#{name}=") do |value|
+              @_explicitly_set_keys&.add(name)
+              instance_variable_set(ivar, value)
+            end
+            instance_method(:"#{name}=")
+          end
+        end
+      end
+    end
+
     class << self
       # Override the object instantiation flow in Ruby in order to track explicitly set keys.
       # We do not want to set a key to nil if the user has not explicitly set it to nil.
@@ -16,16 +36,16 @@ module Stripe
       end
 
       # Override attr_accessor to create setters that track explicitly set keys
+      #
+      # Getters are plain readers, and each setter is compiled once per
+      # attribute name in ExplicitSetSetters and shared by every params class
+      # that declares the name. Defining them per class left two Procs and their
+      # captured environment alive for every attribute of every params class,
+      # which is tens of thousands of Procs at boot.
       def attr_accessor(*names)
         names.each do |name|
-          # Define getter
-          define_method(name) { instance_variable_get("@#{name}") }
-
-          # Define setter that tracks the key as explicitly set
-          define_method("#{name}=") do |value|
-            @_explicitly_set_keys&.add(name)
-            instance_variable_set("@#{name}", value)
-          end
+          attr_reader name
+          define_method(:"#{name}=", ExplicitSetSetters.for(name))
         end
       end
 

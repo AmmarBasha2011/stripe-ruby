@@ -22,6 +22,33 @@ module Stripe
       end
     end
 
+    def test_setters_for_the_same_attribute_are_compiled_once_and_shared
+      first = Class.new(Stripe::RequestParams) { attr_accessor :shared_probe }
+      second = Class.new(Stripe::RequestParams) { attr_accessor :shared_probe }
+
+      shared = Stripe::RequestParams::ExplicitSetSetters.for(:shared_probe)
+
+      assert_same shared, Stripe::RequestParams::ExplicitSetSetters.for(:shared_probe)
+      assert_equal shared.source_location,
+                   first.instance_method(:shared_probe=).source_location
+      assert_equal shared.source_location,
+                   second.instance_method(:shared_probe=).source_location
+    end
+
+    def test_getters_are_plain_readers
+      klass = Class.new(Stripe::RequestParams) { attr_accessor :shared_probe }
+
+      assert_equal klass, klass.instance_method(:shared_probe).owner
+    end
+
+    def test_a_shared_setter_still_marks_the_key_as_explicitly_set
+      params = FooCreateParams.new
+      params.team = "stripe"
+
+      assert_equal "stripe", params.team
+      assert_equal({ team: "stripe" }, params.to_h)
+    end
+
     # Used in ".coerce_params" context
     class Int64Params < Stripe::RequestParams
       attr_accessor :amount, :name, :items
